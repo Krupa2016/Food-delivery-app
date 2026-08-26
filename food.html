@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Security Headers: CSP Simulation -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+  <title>BiteSecure - Food Delivery App</title>
+  <style>
+    :root {
+      --primary: #e63946;
+      --secondary: #1d3557;
+      --bg: #f8f9fa;
+      --card-bg: #ffffff;
+      --text: #2b2d42;
+      --border: #e0e0e0;
+      --success: #2a9d8f;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); line-height: 1.5; padding-bottom: 40px; }
+
+    header {
+      background: var(--secondary);
+      color: white;
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+
+    .card {
+      background: var(--card-bg);
+      padding: 1.5rem;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+    }
+
+    h2 { margin-bottom: 1rem; color: var(--secondary); font-size: 1.25rem; }
+    
+    /* Form controls */
+    .form-group { margin-bottom: 1rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.9rem;
+    }
+
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #6c757d; }
+
+    /* Menu item list */
+    .menu-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Cart & Logs */
+    .cart-item { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9rem; }
+    .log-box {
+      background: #111;
+      color: #00ff66;
+      font-family: monospace;
+      font-size: 0.8rem;
+      padding: 10px;
+      border-radius: 4px;
+      height: 140px;
+      overflow-y: auto;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 0.75rem;
+      border-radius: 4px;
+      background: var(--success);
+      color: white;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🍕 QuickBite Secure</h1>
+    <div id="authStatus">
+      <span id="userBadge" class="badge hidden">Customer</span>
+      <button id="authBtn" onclick="toggleAuthModal()">Login</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="grid">
+      <!-- Main Ordering Area -->
+      <div>
+        <div class="card">
+          <h2>Available Menu</h2>
+          <div id="menuContainer"></div>
+        </div>
+
+        <div class="card">
+          <h2>Delivery Details & Input Validation</h2>
+          <form id="orderForm" onsubmit="handlePlaceOrder(event)">
+            <div class="form-group">
+              <label for="custName">Full Name (Letters and spaces only)</label>
+              <input type="text" id="custName" pattern="^[a-zA-Z\s]{3,30}$" placeholder="John Doe" required>
+            </div>
+            <div class="form-group">
+              <label for="custAddress">Delivery Address</label>
+              <input type="text" id="custAddress" maxlength="80" placeholder="123 Main St, Apt 4" required>
+            </div>
+            <div class="form-group">
+              <label for="orderNotes">Special Instructions (XSS Sanitized)</label>
+              <textarea id="orderNotes" rows="2" maxlength="120" placeholder="Leave at door..."></textarea>
+            </div>
+            <button type="submit" id="submitOrderBtn">Place Secure Order</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Sidebar: Cart & Security Auditing -->
+      <div>
+        <div class="card">
+          <h2>Cart Summary</h2>
+          <div id="cartList"><p style="color: #888;">Cart is empty.</p></div>
+          <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+          <p><strong>Total:</strong> $<span id="cartTotal">0.00</span></p>
+        </div>
+
+        <!-- Security Audit Log Display -->
+        <div class="card">
+          <h2>Security Audit Logs</h2>
+          <div class="log-box" id="auditLogs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authentication Modal -->
+  <div id="authModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;">
+    <div class="card" style="width: 320px;">
+      <h2>User Authentication</h2>
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="loginUser" required>
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <select id="loginRole">
+            <option value="Customer">Customer</option>
+            <option value="Admin">Restaurant Admin</option>
+          </select>
+        </div>
+        <button type="submit">Sign In</button>
+        <button type="button" class="secondary" onclick="toggleAuthModal()">Cancel</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // --- APP STATE & IN-MEMORY DB ---
+    const menuItems = [
+      { id: 101, name: "Margherita Pizza", price: 12.50 },
+      { id: 102, name: "Vegan Burger", price: 9.99 },
+      { id: 103, name: "Garlic Breadsticks", price: 4.50 }
+    ];
+
+    let cart = [];
+    let currentSession = null;
+
+    // --- SECURITY & UTILITY MODULES ---
+    
+    // 1. Auditing & Logging
+    function logSecurityEvent(eventType, message) {
+      const logBox = document.getElementById("auditLogs");
+      const timestamp = new Date().toISOString().split("T")[1].replace("Z", "");
+      const logEntry = document.createElement("div");
+      logEntry.textContent = `[${timestamp}] [${eventType}] ${message}`;
+      logBox.prepend(logEntry);
+    }
+
+    // 2. Input Sanitization (XSS Prevention)
+    function sanitizeHTML(str) {
+      const temp = document.createElement("div");
+      temp.textContent = str;
+      return temp.innerHTML;
+    }
+
+    // 3. Render Menu
+    function renderMenu() {
+      const container = document.getElementById("menuContainer");
+      container.innerHTML = "";
+      menuItems.forEach(item => {
+        const itemDiv = document.createElement("div");
+        itemDiv.className = "menu-item";
+        itemDiv.innerHTML = `
+          <div>
+            <strong>${sanitizeHTML(item.name)}</strong>
+            <div style="color: #666; font-size: 0.9rem;">$${item.price.toFixed(2)}</div>
+          </div>
+          <button onclick="addToCart(${item.id})">Add</button>
+        `;
+        container.appendChild(itemDiv);
+      });
+    }
+
+    // 4. Cart & Parameter Tampering Protection (Prices evaluated server/state side)
+    function addToCart(itemId) {
+      const item = menuItems.find(i => i.id === itemId);
+      if (!item) {
+        logSecurityEvent("WARN", `Invalid item ID manipulation attempt: ${itemId}`);
+        return;
+      }
+      cart.push(item);
+      logSecurityEvent("INFO", `Item added to cart: ${item.name}`);
+      updateCartUI();
+    }
+
+    function updateCartUI() {
+      const cartContainer = document.getElementById("cartList");
+      const totalSpan = document.getElementById("cartTotal");
+
+      if (cart.length === 0) {
+        cartContainer.innerHTML = `<p style="color: #888;">Cart is empty.</p>`;
+        totalSpan.textContent = "0.00";
+        return;
+      }
+
+      cartContainer.innerHTML = "";
+      let total = 0;
+      cart.forEach((item, index) => {
+        total += item.price;
+        const row = document.createElement("div");
+        row.className = "cart-item";
+        row.innerHTML = `
+          <span>${sanitizeHTML(item.name)}</span>
+          <span>$${item.price.toFixed(2)}</span>
+        `;
+        cartContainer.appendChild(row);
+      });
+
+      totalSpan.textContent = total.toFixed(2);
+    }
+
+    // 5. Authentication & Authorization (Session Simulation)
+    function toggleAuthModal() {
+      const modal = document.getElementById("authModal");
+      modal.style.display = modal.style.display === "flex" ? "none" : "flex";
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const user = document.getElementById("loginUser").value.trim();
+      const role = document.getElementById("loginRole").value;
+
+      if (!user) return;
+
+      // Simulated Bearer Token creation
+      currentSession = {
+        username: user,
+        role: role,
+        token: "tok_" + Math.random().toString(36).substring(2, 15)
+      };
+
+      document.getElementById("userBadge").textContent = `${currentSession.role}: ${currentSession.username}`;
+      document.getElementById("userBadge").classList.remove("hidden");
+      document.getElementById("authBtn").textContent = "Logout";
+      document.getElementById("authBtn").onclick = handleLogout;
+
+      toggleAuthModal();
+      logSecurityEvent("AUTH", `User ${user} authenticated as ${role}. Session token created.`);
+    }
+
+    function handleLogout() {
+      logSecurityEvent("AUTH", `User ${currentSession?.username || 'unknown'} logged out. Session destroyed.`);
+      currentSession = null;
+      document.getElementById("userBadge").classList.add("hidden");
+      document.getElementById("authBtn").textContent = "Login";
+      document.getElementById("authBtn").onclick = toggleAuthModal;
+    }
+
+    // 6. Form Submission & Input Validation Handling
+    function handlePlaceOrder(e) {
+      e.preventDefault();
+
+      if (cart.length === 0) {
+        alert("Your cart is empty!");
+        return;
+      }
+
+      const name = document.getElementById("custName").value;
+      const address = document.getElementById("custAddress").value;
+      const rawNotes = document.getElementById("orderNotes").value;
+
+      // Sanitization Check
+      const sanitizedNotes = sanitizeHTML(rawNotes);
+
+      logSecurityEvent("ORDER", `Order placed by ${name} for $${document.getElementById("cartTotal").textContent}`);
+      if (rawNotes !== sanitizedNotes) {
+        logSecurityEvent("SECURITY", "Potential XSS payload detected and sanitized in order notes.");
+      }
+
+      alert("Order submitted securely!");
+      cart = [];
+      updateCartUI();
+      document.getElementById("orderForm").reset();
+    }
+
+    // Initialize App
+    window.onload = () => {
+      renderMenu();
+      logSecurityEvent("SYS", "Application initialized with CSP and secure input validation rules.");
+    };
+  </script>
+</body>
+</html>
